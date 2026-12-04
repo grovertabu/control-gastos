@@ -1,0 +1,34 @@
+name: Latido de Supabase
+
+# Supabase Free pausa los proyectos tras 7 días sin actividad.
+# Este workflow hace una consulta mínima cada día para mantenerlo activo.
+on:
+  schedule:
+    - cron: '17 12 * * *' # todos los días, 12:17 UTC (08:17 en Bolivia)
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  latido:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Consultar la base de datos
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_PUBLISHABLE_KEY: ${{ secrets.SUPABASE_PUBLISHABLE_KEY }}
+        run: |
+          if [ -z "$SUPABASE_URL" ] || [ -z "$SUPABASE_PUBLISHABLE_KEY" ]; then
+            echo "::error::Faltan los secretos SUPABASE_URL y SUPABASE_PUBLISHABLE_KEY."
+            exit 1
+          fi
+          status=$(curl -sS -o response.txt -w '%{http_code}' --retry 3 --retry-delay 20 --retry-all-errors \
+            -X POST "${SUPABASE_URL%/}/rest/v1/rpc/keepalive" \
+            -H "apikey: $SUPABASE_PUBLISHABLE_KEY" \
+            -H 'Content-Type: application/json' -d '{}')
+          echo "HTTP $status: $(cat response.txt)"
+          if [ "$status" != "200" ]; then
+            echo "::error::Supabase no respondió al latido. Revisa si el proyecto está pausado."
+            exit 1
+          fi
